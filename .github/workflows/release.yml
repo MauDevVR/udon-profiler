@@ -1,0 +1,186 @@
+name: Release VPM Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Package VPM zip
+        id: pack
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import zipfile
+
+          with open('package.json', 'r', encoding='utf-8') as f:
+              pkg = json.load(f)
+
+          pkg_name = pkg['name']
+          pkg_version = pkg['version']
+          ref_name = os.environ.get('GITHUB_REF_NAME', '')
+          event_name = os.environ.get('GITHUB_EVENT_NAME', '')
+          tag = f'v{pkg_version}' if event_name == 'workflow_dispatch' or not ref_name.startswith('v') else ref_name
+
+          out_dir = os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), 'vpm_dist')
+          os.makedirs(out_dir, exist_ok=True)
+          zip_name = f'{pkg_name}-{pkg_version}.zip'
+          zip_path = os.path.join(out_dir, zip_name)
+
+          excluded_dirs = {'.git', '.github'}
+          excluded_files = {'.gitignore'}
+
+          with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+              for root, dirs, files in os.walk('.'):
+                  dirs[:] = sorted(d for d in dirs if d not in excluded_dirs)
+                  for fn in sorted(files):
+                      if fn in excluded_files or fn.endswith('.zip'):
+                          continue
+                      full_path = os.path.join(root, fn)
+                      rel_path = os.path.relpath(full_path, '.').replace('\\', '/')
+                      zf.write(full_path, rel_path)
+
+          h = hashlib.sha256()
+          with open(zip_path, 'rb') as f:
+              for chunk in iter(lambda: f.read(65536), b''):
+                  h.update(chunk)
+          sha256 = h.hexdigest()
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'pkg_name={pkg_name}\n')
+              out.write(f'pkg_version={pkg_version}\n')
+              out.write(f'zip_path={zip_path}\n')
+              out.write(f'zip_name={zip_name}\n')
+              out.write(f'zip_sha256={sha256}\n')
+              out.write(f'tag={tag}\n')
+          PY
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pack.outputs.tag }}
+          files: ${{ steps.pack.outputs.zip_path }}
+          generate_release_notes: true
+
+      - name: Build VPM listing site
+        shell: bash
+        env:
+          PKG_NAME: ${{ steps.pack.outputs.pkg_name }}
+          PKG_VERSION: ${{ steps.pack.outputs.pkg_version }}
+          ZIP_NAME: ${{ steps.pack.outputs.zip_name }}
+          ZIP_SHA256: ${{ steps.pack.outputs.zip_sha256 }}
+          TAG_NAME: ${{ steps.pack.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          listing_url = 'https://maudevvr.github.io/udon-profiler/index.json'
+          repo_url = 'https://github.com/MauDevVR/udon-profiler'
+
+          with open('package.json', 'r', encoding='utf-8') as f:
+              pkg_manifest = json.load(f)
+
+          pkg_name = os.environ['PKG_NAME']
+          pkg_version = os.environ['PKG_VERSION']
+          zip_name = os.environ['ZIP_NAME']
+          zip_sha256 = os.environ['ZIP_SHA256']
+          tag_name = os.environ['TAG_NAME']
+
+          pkg_manifest['url'] = f'{repo_url}/releases/download/{tag_name}/{zip_name}'
+          pkg_manifest['zipSHA256'] = zip_sha256
+
+          listing = {}
+          try:
+              req = urllib.request.Request(listing_url, headers={'User-Agent': 'udon-profiler-vpm-builder'})
+              with urllib.request.urlopen(req, timeout=10) as resp:
+                  listing = json.loads(resp.read().decode('utf-8'))
+          except Exception:
+              listing = {}
+
+          listing['name'] = 'MauDevVR Udon Profiler'
+          listing['author'] = 'MauDevVR'
+          listing['url'] = listing_url
+          listing['id'] = 'com.maudevvr.udonprofiler.vpm'
+
+          packages = listing.setdefault('packages', {})
+          pkg_entry = packages.setdefault(pkg_name, {})
+          versions = pkg_entry.setdefault('versions', {})
+          versions[pkg_version] = pkg_manifest
+
+          os.makedirs('_site', exist_ok=True)
+          with open('_site/index.json', 'w', encoding='utf-8') as f:
+              json.dump(listing, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+
+          vcc_url = f'vcc://vpm/addRepo?url={listing_url}'
+          html = f"""<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>MauDevVR Udon Profiler — VPM Repository</title>
+            <style>
+              body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1.25rem; background: #0f1117; color: #e6edf3; line-height: 1.6; }}
+              h1 {{ margin-bottom: 0.4rem; }}
+              .btn {{ display: inline-block; margin: 1rem 0; padding: 0.75rem 1.25rem; background: #2f81f7; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; }}
+              code {{ background: #161b22; padding: 0.25rem 0.45rem; border-radius: 5px; font-size: 0.9rem; }}
+              a {{ color: #58a6ff; }}
+            </style>
+          </head>
+          <body>
+            <h1>Udon Profiler (VPM)</h1>
+            <p>Lightweight runtime profiler, world-space overlay, Editor graphs, and Roslyn auto-instrumenter for VRChat UdonSharp.</p>
+            <a class="btn" href="{vcc_url}">Add to VRChat Creator Companion</a>
+            <p>Repository URL: <code>{listing_url}</code></p>
+            <p>Latest version: <code>{pkg_version}</code> · <a href="index.json">index.json</a> · <a href="{repo_url}">GitHub</a></p>
+          </body>
+          </html>
+          """
+          with open('_site/index.html', 'w', encoding='utf-8') as f:
+              f.write(html)
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy-pages:
+    needs: build-and-release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

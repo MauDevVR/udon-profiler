@@ -1,0 +1,33 @@
+{
+  "name": "UdonProfiler.Editor",
+  "rootNamespace": "UdonProfiler.Editor",
+  "references": [
+    "UdonProfiler.Runtime",
+    "UdonSharp.Runtime",
+    "UdonSharp.Editor",
+    "VRC.Udon",
+    "VRC.Udon.Editor",
+    "VRC.SDK3",
+    "VRC.ClientSim",
+    "VRC.ClientSim.Editor",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.CodeAnalysis.dll",
+    "Microsoft.CodeAnalysis.CSharp.dll",
+    "System.Collections.Immutable.dll",
+    "VRC.Udon.Common.dll",
+    "VRCSDK3.dll",
+    "VRCSDKBase.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

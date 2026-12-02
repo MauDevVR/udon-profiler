@@ -1,0 +1,34 @@
+{
+  "name": "com.maudevvr.udonprofiler",
+  "displayName": "Udon Profiler",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "Lightweight runtime profiler, world-space overlay, editor window, and auto-instrumenter for VRChat UdonSharp scripts.",
+  "license": "MIT",
+  "author": {
+    "name": "MauDevVR",
+    "url": "https://github.com/MauDevVR"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MauDevVR/udon-profiler.git"
+  },
+  "keywords": [
+    "vrchat",
+    "udon",
+    "udonsharp",
+    "profiler",
+    "performance",
+    "vpm"
+  ],
+  "vpmDependencies": {
+    "com.vrchat.worlds": ">=3.7.0"
+  },
+  "samples": [
+    {
+      "displayName": "Basic Demo",
+      "description": "Optional reference UdonSharp scripts (heavy crowd simulation, medium 16-band audio visualizer, light beacon) to test Udon Profiler without touching your own scripts.",
+      "path": "Samples~/BasicDemo"
+    }
+  ]
+}
